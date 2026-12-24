@@ -38,6 +38,11 @@ GOCMD=go
 # Thinking Machines Inkling 2 Mini likewise runs on its own engine program,
 # strata-inkling (file strata-inkling-...), with the pins STRATA_INKLING_TAG_<pkg>,
 # STRATA_INKLING_VERSION_<pkg> and STRATA_INKLING_SHA256_<pkg>.
+# Mistral AI's NemoChonk-Nano-95B-A7B runs on a fourth engine program, strata-nemochonk
+# (file strata-nemochonk-...), with the pins STRATA_NEMOCHONK_TAG_<pkg>,
+# STRATA_NEMOCHONK_VERSION_<pkg> and STRATA_NEMOCHONK_SHA256_<pkg>. Upstream ships
+# that family for fewer targets than the other three, so a package key with no
+# pin of this family is skipped when the packages are fetched.
 # ---------------------------------------------------------------------------
 STRATA_VERSION?=v0.2.37
 STRATA_COMMIT?=7c98495a367b22cd968bb46f0a474058dbaf377b
@@ -129,6 +134,30 @@ STRATA_INKLING_TAG_macos_arm64_metal?=v0.2.33
 STRATA_INKLING_VERSION_macos_arm64_metal?=0.1.83
 STRATA_INKLING_SHA256_macos_arm64_metal?=37c7bf316cc3105ac2d5fb15b607c1ccf3a559ff87bef8d96c51f99ab438ae54
 
+# NemoChonk-Nano-95B-A7B engine. Upstream publishes this family for NVIDIA CUDA
+# 12 and 13 (x86_64), CUDA 13 on arm64, the RDNA3 and RDNA2 AMD families and Apple
+# Silicon; there is no package for RDNA4 (hip-rx9070), Strix Halo (hip-halo) or
+# Linux SYCL, and no key for those below is a mistake: `make engine-packages-
+# nemochonk` reports them as skipped.
+STRATA_NEMOCHONK_TAG_linux_x86_64_cuda_cuda12?=v0.2.35
+STRATA_NEMOCHONK_VERSION_linux_x86_64_cuda_cuda12?=0.1.85
+STRATA_NEMOCHONK_SHA256_linux_x86_64_cuda_cuda12?=fc5496c5d3c1ef95662781ed0c8c76ed3409c16827b515f4bde2ad7615e14a8d
+STRATA_NEMOCHONK_TAG_linux_x86_64_cuda_cuda13?=v0.2.35
+STRATA_NEMOCHONK_VERSION_linux_x86_64_cuda_cuda13?=0.1.85
+STRATA_NEMOCHONK_SHA256_linux_x86_64_cuda_cuda13?=3cb64e03a2c221196bc8dcc4b0da9b03fd17ede7fee63eb46bdc9d4b185cc15b
+STRATA_NEMOCHONK_TAG_linux_aarch64_cuda_cuda13?=v0.2.35
+STRATA_NEMOCHONK_VERSION_linux_aarch64_cuda_cuda13?=0.1.85
+STRATA_NEMOCHONK_SHA256_linux_aarch64_cuda_cuda13?=3da3df8a2d928040da63977404dc81759ada53999956cd3a97d18ff040ca7658
+STRATA_NEMOCHONK_TAG_linux_x86_64_hip_rx7900?=v0.2.35
+STRATA_NEMOCHONK_VERSION_linux_x86_64_hip_rx7900?=0.1.85
+STRATA_NEMOCHONK_SHA256_linux_x86_64_hip_rx7900?=149d099c5fba5a69d3ef47fd7d376aead912cc55686f82c5223b6905301ba50e
+STRATA_NEMOCHONK_TAG_linux_x86_64_hip_rx6000?=v0.2.35
+STRATA_NEMOCHONK_VERSION_linux_x86_64_hip_rx6000?=0.1.85
+STRATA_NEMOCHONK_SHA256_linux_x86_64_hip_rx6000?=d385f98a9f7d2e81b25db0d2aeff62cf7d9a7c2f1b501bd4de00b99903c50164
+STRATA_NEMOCHONK_TAG_macos_arm64_metal?=v0.2.35
+STRATA_NEMOCHONK_VERSION_macos_arm64_metal?=0.1.85
+STRATA_NEMOCHONK_SHA256_macos_arm64_metal?=b460df33f7be9f55472b4f248ee4c6f6832dc7a1afeb9a43c6701e78a3fa92cd
+
 STRATA_REPO?=https://github.com/Niko1221/Strata
 
 # llama.cpp, for its gguf-py folder only (the pack tool dequantizes with it).
@@ -200,6 +229,7 @@ engine_dir=$(patsubst linux_x86_64_cuda_%,%,$(patsubst linux_aarch64_cuda_%,%,$(
 asset_name=strata-engine-$(STRATA_ENGINE_VERSION_$(1))-$(subst x86-64,x86_64,$(subst _,-,$(1))).tar.gz
 asset_name_hy4=strata-hy4-$(STRATA_HY4_VERSION_$(1))-$(subst x86-64,x86_64,$(subst _,-,$(1))).tar.gz
 asset_name_inkling=strata-inkling-$(STRATA_INKLING_VERSION_$(1))-$(subst x86-64,x86_64,$(subst _,-,$(1))).tar.gz
+asset_name_nemochonk=strata-nemochonk-$(STRATA_NEMOCHONK_VERSION_$(1))-$(subst x86-64,x86_64,$(subst _,-,$(1))).tar.gz
 
 PBS_TRIPLE_linux_x86_64=x86_64-unknown-linux-gnu
 PBS_TRIPLE_linux_aarch64=aarch64-unknown-linux-gnu
@@ -210,7 +240,7 @@ SRC_DIR=sources/strata
 LLAMA_DIR=sources/llama.cpp
 STAMP=.stamp
 
-.PHONY: strata package-stub engine engine-packages engine-packages-hy4 engine-packages-inkling engine-python engine-source build package test clean purge print-packages print-asset check-pins check-serve-modules
+.PHONY: strata package-stub engine engine-packages engine-packages-hy4 engine-packages-inkling engine-packages-nemochonk engine-python engine-source build package test clean purge print-packages print-asset check-pins check-serve-modules
 
 strata:
 	CGO_ENABLED=0 $(GOCMD) build -ldflags "$(LD_FLAGS)" -tags "$(GO_TAGS)" -o strata ./
@@ -227,6 +257,9 @@ print-asset-hy4:
 print-asset-inkling:
 	@echo "$(call asset_name_inkling,$(PKG))"
 
+print-asset-nemochonk:
+	@echo "$(call asset_name_nemochonk,$(PKG))"
+
 # Fails with one clear line when a pin is malformed (used by
 # scripts/build/strata-pins_test.sh and handy before a bump PR).
 # No recipe below uses $(MAKE): Dockerfile.golang probes `make -n engine`, and
@@ -235,13 +268,14 @@ check-pins:
 	@fail=0; \
 	$(foreach v,$(filter STRATA_ENGINE_SHA256_%,$(.VARIABLES)),echo '$($(subst _SHA256_,_TAG_,$(v)))' | grep -Eq '^v[0-9][0-9.]*$$' || { echo 'bad or missing tag for $(v)' >&2; fail=1; }; echo '$($(subst _SHA256_,_VERSION_,$(v)))' | grep -Eq '^[0-9][0-9.]*$$' || { echo 'bad or missing version for $(v)' >&2; fail=1; }; ) \
 	$(foreach v,$(filter STRATA_HY4_SHA256_%,$(.VARIABLES)),echo '$($(subst _SHA256_,_TAG_,$(v)))' | grep -Eq '^v[0-9][0-9.]*$$' || { echo 'bad or missing tag for $(v)' >&2; fail=1; }; echo '$($(subst _SHA256_,_VERSION_,$(v)))' | grep -Eq '^[0-9][0-9.]*$$' || { echo 'bad or missing version for $(v)' >&2; fail=1; }; ) \
+	$(foreach v,$(filter STRATA_NEMOCHONK_SHA256_%,$(.VARIABLES)),echo '$($(subst _SHA256_,_TAG_,$(v)))' | grep -Eq '^v[0-9][0-9.]*$$' || { echo 'bad or missing tag for $(v)' >&2; fail=1; }; echo '$($(subst _SHA256_,_VERSION_,$(v)))' | grep -Eq '^[0-9][0-9.]*$$' || { echo 'bad or missing version for $(v)' >&2; fail=1; }; ) \
 	$(foreach v,$(filter STRATA_INKLING_SHA256_%,$(.VARIABLES)),echo '$($(subst _SHA256_,_TAG_,$(v)))' | grep -Eq '^v[0-9][0-9.]*$$' || { echo 'bad or missing tag for $(v)' >&2; fail=1; }; echo '$($(subst _SHA256_,_VERSION_,$(v)))' | grep -Eq '^[0-9][0-9.]*$$' || { echo 'bad or missing version for $(v)' >&2; fail=1; }; ) \
-	$(foreach v,$(filter STRATA_ENGINE_SHA256_% STRATA_HY4_SHA256_% STRATA_INKLING_SHA256_% PBS_SHA256_%,$(.VARIABLES)),echo '$($(v))' | grep -Eq '^[0-9a-f]{64}$$' || { echo 'bad pin $(v)' >&2; fail=1; }; ) \
+	$(foreach v,$(filter STRATA_ENGINE_SHA256_% STRATA_HY4_SHA256_% STRATA_INKLING_SHA256_% STRATA_NEMOCHONK_SHA256_% PBS_SHA256_%,$(.VARIABLES)),echo '$($(v))' | grep -Eq '^[0-9a-f]{64}$$' || { echo 'bad pin $(v)' >&2; fail=1; }; ) \
 	echo "$(STRATA_COMMIT)" | grep -Eq '^[0-9a-f]{40}$$' || { echo "bad STRATA_COMMIT" >&2; fail=1; }; \
 	echo "$(LLAMA_CPP_COMMIT)" | grep -Eq '^[0-9a-f]{40}$$' || { echo "bad LLAMA_CPP_COMMIT" >&2; fail=1; }; \
 	exit $$fail
 
-engine: engine-packages engine-packages-hy4 engine-packages-inkling engine-python engine-source
+engine: engine-packages engine-packages-hy4 engine-packages-inkling engine-packages-nemochonk engine-python engine-source
 
 # The upstream engine package(s) for this target, verified and unpacked into
 # engines/<name>/. Each archive is deleted after unpacking to keep the layer small.
@@ -267,6 +301,16 @@ engine-packages-inkling:
 	@set -e; \
 	$(foreach pkg,$(STRATA_PACKAGES),sh ./fetch-engine.sh '$(call engine_dir,$(pkg))' '$(call asset_name_inkling,$(pkg))' '$(STRATA_INKLING_SHA256_$(pkg))' '$(STRATA_REPO)/releases/download/$(STRATA_INKLING_TAG_$(pkg))' '$(STRATA_INKLING_VERSION_$(pkg))' engines-inkling strata-inkling; )
 
+# The NemoChonk-Nano-95B-A7B engine package(s) for the same target, into
+# engines-nemochonk/<name>/ and with the program strata-nemochonk. Upstream builds
+# this family for fewer targets than the three above, so a package key without a
+# STRATA_NEMOCHONK_SHA256_ pin prints one line and is skipped: an RDNA4, Strix Halo
+# or SYCL image keeps the Qwen, Hy4 and Inkling packages and has no NemoChonk engine.
+engine-packages-nemochonk:
+	@if [ -z "$(STRATA_PACKAGES)" ]; then exit 1; fi
+	@set -e; \
+	$(foreach pkg,$(STRATA_PACKAGES),$(if $(STRATA_NEMOCHONK_SHA256_$(pkg)),sh ./fetch-engine.sh '$(call engine_dir,$(pkg))' '$(call asset_name_nemochonk,$(pkg))' '$(STRATA_NEMOCHONK_SHA256_$(pkg))' '$(STRATA_REPO)/releases/download/$(STRATA_NEMOCHONK_TAG_$(pkg))' '$(STRATA_NEMOCHONK_VERSION_$(pkg))' engines-nemochonk strata-nemochonk;,echo "strata: upstream publishes no strata-nemochonk package for $(pkg)"; ))
+
 # Portable CPython plus the pinned, hash-checked packages the helper imports.
 engine-python:
 	@if [ -z "$(PBS_PLATFORM)" ]; then echo "strata: no portable Python for $(UNAME_S)/$(UNAME_M)" >&2; exit 1; fi
@@ -289,9 +333,10 @@ sh ./check-modules.sh $(SRC_DIR) strata-src
 endef
 
 # The Strata files the backend uses, fetched at the pinned commit (the commit
-# hash is the integrity check): the three the tokenizer helper imports
+# hash is the integrity check): the tokenizer helper's core imports
 # (tools/strata_tokenizer.py, serve/frontend.py and the serve package marker),
-# the pack tools that build a model's pack from its GGUF files on the first
+# the family-specific dialects and tokenizer tools below, the pack tools that
+# build a model's pack from its GGUF files on the first
 # load (tools/iq_pack.py with gguf_reader.py, _paths.py and exit_with_parent.py,
 # which iq_pack.py imports since v0.2.23, and the strata_gguf,
 # strata_gguf_core, strata_quants and strata_quant_tables modules it uses as
@@ -313,18 +358,33 @@ endef
 # chat template and serve/ling32_dialect.py when it inspects a Ling 3.2 one,
 # so both files ship too (Strata v0.2.27).
 # serve/frontend.py also imports serve/nemochonk_dialect.py (Strata v0.2.37),
-# so it ships. NemoChonk models are not supported: they also need upstream's
-# strata_control package, which the backend does not ship.
+# so it ships. NemoChonk also needs tools/nemochonk_tokenizer.py (the
+# tokenizer directory from the pack's tokenizer.json + chat_template.jinja)
+# and the strata_control package: serve/frontend.py, serve/nemochonk_dialect.py
+# and tools/nemochonk_tokenizer.py import strata_control/nemochonk_family for
+# its reasoning tables, defaults and reasoning_level helper. Only its
+# __init__.py and nemochonk_family.py ship. The checker scans the shipped
+# serve/ and tools/ files, not strata_control/: the family module's top-level
+# imports are stdlib-only, and its lazy imports (gguf_preflight in companion
+# discovery and nemochonk_fit in the run-config builder) belong to helpers the
+# backend never calls, so they do not make the guard demand the control package.
 # Since v0.2.15 iq_pack.py uses strata_gguf by default. llama.cpp's gguf-py,
 # fetched at the commit Strata pins into third_party/llama.cpp/gguf-py under
 # the Strata tree, stays available as the STRATA_GGUF_PY alternative.
 engine-source:
 	@set -e; \
-	if [ -f strata-src/$(STAMP)-$(STRATA_COMMIT) ]; then echo "==> strata-src is up to date"; exit 0; fi; \
+	if [ -f strata-src/$(STAMP)-$(STRATA_COMMIT) ]; then \
+		missing=""; \
+		for f in LICENSE tools/hy4_tokenizer.py tools/inkling_tokenizer.py tools/nemochonk_tokenizer.py tools/strata_tokenizer.py tools/iq_pack.py tools/exit_with_parent.py tools/gguf_reader.py tools/_paths.py tools/strata_gguf.py tools/strata_gguf_core.py tools/strata_quants.py tools/strata_quant_tables.py strata_control/__init__.py strata_control/nemochonk_family.py serve/__init__.py serve/frontend.py serve/hy4_dialect.py serve/inkling_dialect.py serve/qwen4_dialect.py serve/ling32_dialect.py serve/nemochonk_dialect.py serve/toolformat.py third_party/llama.cpp/LICENSE; do \
+			[ -f "strata-src/$$f" ] || missing="$$missing $$f"; \
+		done; \
+		if [ -z "$$missing" ] && [ -d strata-src/third_party/llama.cpp/gguf-py ]; then echo "==> strata-src is up to date"; exit 0; fi; \
+		echo "==> strata-src stamp present but missing:$$missing; refetching"; \
+	fi; \
 	rm -rf $(SRC_DIR) strata-src; mkdir -p $(SRC_DIR) strata-src; \
 	cd $(SRC_DIR) && git init -q && git remote add origin $(STRATA_REPO) && \
 	git sparse-checkout init --no-cone && \
-	git sparse-checkout set /LICENSE /tools/strata_tokenizer.py /tools/iq_pack.py /tools/exit_with_parent.py /tools/gguf_reader.py /tools/_paths.py /tools/strata_gguf.py /tools/strata_gguf_core.py /tools/strata_quants.py /tools/strata_quant_tables.py /serve/__init__.py /serve/frontend.py /serve/hy4_dialect.py /serve/toolformat.py /serve/qwen4_dialect.py /serve/ling32_dialect.py /tools/hy4_tokenizer.py /serve/inkling_dialect.py /tools/inkling_tokenizer.py /serve/nemochonk_dialect.py /terminal/tools/strata_tokenizer.py /terminal/tools/iq_pack.py /terminal/tools/exit_with_parent.py /terminal/tools/gguf_reader.py /terminal/tools/_paths.py /terminal/tools/strata_gguf.py /terminal/tools/strata_gguf_core.py /terminal/tools/strata_quants.py /terminal/tools/strata_quant_tables.py /terminal/serve/__init__.py /terminal/serve/frontend.py /terminal/serve/hy4_dialect.py /terminal/serve/toolformat.py /terminal/serve/qwen4_dialect.py /terminal/serve/ling32_dialect.py /terminal/tools/hy4_tokenizer.py /terminal/serve/inkling_dialect.py /terminal/tools/inkling_tokenizer.py /terminal/serve/nemochonk_dialect.py && \
+	git sparse-checkout set /LICENSE /tools/strata_tokenizer.py /tools/iq_pack.py /tools/exit_with_parent.py /tools/gguf_reader.py /tools/_paths.py /tools/strata_gguf.py /tools/strata_gguf_core.py /tools/strata_quants.py /tools/strata_quant_tables.py /serve/__init__.py /serve/frontend.py /serve/hy4_dialect.py /serve/toolformat.py /serve/qwen4_dialect.py /serve/ling32_dialect.py /tools/hy4_tokenizer.py /serve/inkling_dialect.py /tools/inkling_tokenizer.py /serve/nemochonk_dialect.py /tools/nemochonk_tokenizer.py /strata_control/__init__.py /strata_control/nemochonk_family.py /terminal/tools/strata_tokenizer.py /terminal/tools/iq_pack.py /terminal/tools/exit_with_parent.py /terminal/tools/gguf_reader.py /terminal/tools/_paths.py /terminal/tools/strata_gguf.py /terminal/tools/strata_gguf_core.py /terminal/tools/strata_quants.py /terminal/tools/strata_quant_tables.py /terminal/serve/__init__.py /terminal/serve/frontend.py /terminal/serve/hy4_dialect.py /terminal/serve/toolformat.py /terminal/serve/qwen4_dialect.py /terminal/serve/ling32_dialect.py /terminal/tools/hy4_tokenizer.py /terminal/serve/inkling_dialect.py /terminal/tools/inkling_tokenizer.py /terminal/serve/nemochonk_dialect.py /terminal/tools/nemochonk_tokenizer.py /terminal/strata_control/__init__.py /terminal/strata_control/nemochonk_family.py && \
 	git fetch -q --depth 1 --filter=blob:none origin $(STRATA_COMMIT) && \
 	git checkout -q FETCH_HEAD; \
 	cd "$(CURDIR)"; \
@@ -335,10 +395,11 @@ engine-source:
 	git fetch -q --depth 1 --filter=blob:none origin $(LLAMA_CPP_COMMIT) && \
 	git checkout -q FETCH_HEAD; \
 	cd "$(CURDIR)"; \
-	mkdir -p strata-src/tools strata-src/serve strata-src/third_party/llama.cpp; \
+	mkdir -p strata-src/tools strata-src/serve strata-src/strata_control strata-src/third_party/llama.cpp; \
 	cp $(SRC_DIR)/LICENSE strata-src/LICENSE; \
 	PYSRC=$(SRC_DIR); [ -d $(SRC_DIR)/terminal/tools ] && PYSRC=$(SRC_DIR)/terminal; \
-	cp $$PYSRC/tools/hy4_tokenizer.py $$PYSRC/tools/inkling_tokenizer.py $$PYSRC/tools/strata_tokenizer.py $$PYSRC/tools/iq_pack.py $$PYSRC/tools/exit_with_parent.py $$PYSRC/tools/gguf_reader.py $$PYSRC/tools/_paths.py $$PYSRC/tools/strata_gguf.py $$PYSRC/tools/strata_gguf_core.py $$PYSRC/tools/strata_quants.py $$PYSRC/tools/strata_quant_tables.py strata-src/tools/; \
+	cp $$PYSRC/tools/hy4_tokenizer.py $$PYSRC/tools/inkling_tokenizer.py $$PYSRC/tools/nemochonk_tokenizer.py $$PYSRC/tools/strata_tokenizer.py $$PYSRC/tools/iq_pack.py $$PYSRC/tools/exit_with_parent.py $$PYSRC/tools/gguf_reader.py $$PYSRC/tools/_paths.py $$PYSRC/tools/strata_gguf.py $$PYSRC/tools/strata_gguf_core.py $$PYSRC/tools/strata_quants.py $$PYSRC/tools/strata_quant_tables.py strata-src/tools/; \
+	cp $$PYSRC/strata_control/__init__.py $$PYSRC/strata_control/nemochonk_family.py strata-src/strata_control/; \
 	cp -r $(LLAMA_DIR)/gguf-py strata-src/third_party/llama.cpp/gguf-py; \
 	cp $(LLAMA_DIR)/LICENSE strata-src/third_party/llama.cpp/LICENSE; \
 	cp $$PYSRC/serve/__init__.py $$PYSRC/serve/frontend.py $$PYSRC/serve/hy4_dialect.py $$PYSRC/serve/inkling_dialect.py $$PYSRC/serve/qwen4_dialect.py $$PYSRC/serve/ling32_dialect.py $$PYSRC/serve/nemochonk_dialect.py $$PYSRC/serve/toolformat.py strata-src/serve/; \
@@ -368,4 +429,4 @@ clean:
 
 # Also drops everything fetched: engines, Python, sources and downloads.
 purge: clean
-	rm -rf engines engines-hy4 engines-inkling python strata-src sources downloads
+	rm -rf engines engines-hy4 engines-inkling engines-nemochonk python strata-src sources downloads

@@ -22,12 +22,15 @@ var defaultEOSIDs = []int{248044, 248046}
 // Model families. Qwen runs on the Strata engine ("strata"). Hy4 is Tencent
 // Hy4-Flash, which runs on its own engine program ("strata-hy4"); see hy4.go.
 // Inkling is Thinking Machines Inkling 2 Mini, which runs on a third engine
-// program ("strata-inkling"); see inkling.go.
+// program ("strata-inkling"); see inkling.go. Nemochonk is Mistral's
+// NemoChonk-Nano-95B-A7B, which runs on a fourth engine program
+// ("strata-nemochonk"); see nemochonk.go.
 // Strata v0.2.15 removed DeepSeek V4.1, so family:deepseek41 is refused at load.
 const (
 	familyQwen       = "qwen"
 	familyHy4        = "hy4"
 	familyInkling    = "inkling"
+	familyNemochonk  = "nemochonk"
 	familyDeepSeek41 = "deepseek41"
 )
 
@@ -54,7 +57,7 @@ type loadConfig struct {
 	// build is set when the pack does not exist yet and must be made from the
 	// GGUF files before the engine starts (the pack_gguf option).
 	build *packBuild
-	// family is familyQwen, familyHy4 or familyInkling.
+	// family is familyQwen, familyHy4, familyInkling or familyNemochonk.
 	family string
 
 	// hy4 is set for the Hy4 family: the files of a .strata model and the
@@ -65,6 +68,11 @@ type loadConfig struct {
 	// model and the options of the strata-inkling engine. Nil for every other
 	// family.
 	inkling *inklingConfig
+
+	// nemochonk is set for the Nemochonk family: the .strata pack file of a
+	// NemoChonk-Nano-95B-A7B model and the options of the strata-nemochonk
+	// engine. Nil for every other family.
+	nemochonk *nemochonkConfig
 
 	// nativePack is set when the pack is a native (IQ) pack, the kind the iq
 	// pack tool makes. The engine refuses it without --native, --spec and
@@ -105,6 +113,9 @@ func (c loadConfig) engineArgs() []string {
 	}
 	if c.inkling != nil {
 		return c.inklingEngineArgs()
+	}
+	if c.nemochonk != nil {
+		return c.nemochonkEngineArgs()
 	}
 	var args []string
 	if !c.noPackFlag {
@@ -257,10 +268,12 @@ func parseLoad(opts *pb.ModelOptions) (loadConfig, error) {
 		c.family = familyHy4
 	case familyInkling:
 		c.family = familyInkling
+	case familyNemochonk:
+		c.family = familyNemochonk
 	case familyDeepSeek41:
 		return c, errors.New("strata: family:deepseek41 is not supported: Strata v0.2.15 removed DeepSeek V4.1")
 	default:
-		return c, fmt.Errorf("strata: family %q must be %s, %s or %s", f, familyQwen, familyHy4, familyInkling)
+		return c, fmt.Errorf("strata: family %q must be %s, %s, %s or %s", f, familyQwen, familyHy4, familyInkling, familyNemochonk)
 	}
 	envName := "STRATA_ENGINE_PATH"
 	c.enginePath = kv["engine_path"]
@@ -281,6 +294,9 @@ func parseLoad(opts *pb.ModelOptions) (loadConfig, error) {
 	}
 	if c.family == familyInkling {
 		return parseInkling(c, kv, opts)
+	}
+	if c.family == familyNemochonk {
+		return parseNemochonk(c, kv, opts)
 	}
 
 	pack, dirs, err := planPack(&c, opts, kv)

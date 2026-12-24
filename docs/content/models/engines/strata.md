@@ -9,10 +9,10 @@ aliases = ["/features/strata/"]
 [Strata](https://github.com/Niko1221/Strata) runs very large mixture-of-experts models, such as a 125B Qwen, on one machine with a GPU, a lot of RAM and a lot of disk. Strata is a separate project. LocalAI wraps it in the experimental `strata` backend, which starts the Strata engine as a child process and talks to it over the engine's line protocol.
 
 {{% callout style="warning" %}}
-This backend is experimental. The Qwen path has been run against a real Strata engine and model. LocalAI's tests start the backend against a stub engine, not a real one, and they do not cover the gallery entries. The pack build has not been run on a real model file. The Hy4-Flash and Inkling 2 Mini entries have not been run on real hardware either: their tests use a stub engine and the real tokenizer data of the model file. The speed, memory and quality figures on this page are Strata's own.
+This backend is experimental. The Qwen path has been run against a real Strata engine and model. LocalAI's tests start the backend against a stub engine, not a real one, and they do not cover the gallery entries. The pack build has not been run on a real model file. The Hy4-Flash, Inkling 2 Mini and NemoChonk-Nano-95B-A7B entries have not been run on real hardware either: their tests use a stub engine and the real tokenizer data of the model file. The speed, memory and quality figures on this page are Strata's own.
 {{% /callout %}}
 
-Qwen entries, Tencent Hy4-Flash and Inkling 2 Mini take text and images.
+Qwen entries, Tencent Hy4-Flash, Inkling 2 Mini and NemoChonk-Nano-95B-A7B take text and images.
 
 ## What you need
 
@@ -50,6 +50,9 @@ The images are large because each engine package carries its own GPU runtime lib
 also carries the same set of engines for Tencent Hy4-Flash and for Inkling 2 Mini, which run on their own
 engine programs (`strata-hy4` and `strata-inkling`) and have their own packages; the launcher picks the one
 that matches the card, as it does for the Qwen engine. Upstream publishes both engines for the same targets as above.
+Each image also carries the NemoChonk engine (`strata-nemochonk`) for the targets upstream builds it for:
+NVIDIA CUDA, AMD ROCm (RX 7000 and RX 6000) and Apple Metal, but not Intel SYCL, RDNA4 or Strix Halo.
+When drafting is enabled, Apple Metal uses `--spec-pack <file>` for the draft layer; CUDA and AMD targets use `--dmtp5 <file>`.
 
 ## Licensing
 
@@ -254,6 +257,6 @@ Upstream versions each platform on its own, and a release doesn't always hold ev
 
 `backend/go/strata/Makefile` pins every package on its own: the release tag it comes from, its version and its SHA-256 (`STRATA_ENGINE_TAG_<package>`, `STRATA_ENGINE_VERSION_<package>` and `STRATA_ENGINE_SHA256_<package>`). The download URL is built from the package's own tag. `STRATA_VERSION` and `STRATA_COMMIT` name the newest release, and the backend's Python modules are fetched at that commit.
 
-The Hy4-Flash and Inkling engine packages have their own pins of the same kind (`STRATA_HY4_TAG_<package>`, `STRATA_HY4_VERSION_<package>` and `STRATA_HY4_SHA256_<package>`, and the same with `STRATA_INKLING_`), and the same job moves them.
+The Hy4-Flash, Inkling and NemoChonk engine packages have their own pins of the same kind (`STRATA_HY4_TAG_<package>`, `STRATA_HY4_VERSION_<package>` and `STRATA_HY4_SHA256_<package>`, and the same with `STRATA_INKLING_` and `STRATA_NEMOCHONK_`), and the same job moves them.
 
 A nightly job (`bump-strata` in `.github/workflows/bump_deps.yaml`, script `.github/bump_strata.sh`) takes each package from the newest release that has it and opens one pull request when any pin changes. If a package is missing from the newest release, the job takes it from an older one and logs a notice. If a package is in no release, it keeps its pin and prints a warning. The job fails when a SHA-256 in the release's `SHA256SUMS.txt` differs from the digest GitHub computed for the uploaded file. The pull request lists each package that changed, with its old and new tag and version. The backend speaks an unversioned line protocol, so review each bump against the backend README.

@@ -13,7 +13,8 @@
 #      message, not built into an empty image.
 #   4. Every package of the engine has a matching Hy4-Flash and Inkling package
 #      pin, with the file name upstream publishes, and the bump script reads all
-#      three families.
+#      four families. NemoChonk is pinned only for the targets upstream builds it
+#      for, and its absence on the others is checked to stay deliberate.
 set -euo pipefail
 
 REPO_ROOT=$(dirname "$(dirname "$(dirname "$(realpath "$0")")")")
@@ -100,8 +101,47 @@ plan_inkling=$(make -C "$DIR" -n engine BUILD_TYPE=cublas CUDA_MAJOR_VERSION=12 
 if ! grep -q "strata-inkling-${inkling_version}-linux-x86_64-cuda-cuda12.tar.gz.*engines-inkling strata-inkling" <<<"$plan_inkling"; then
     fail "make engine does not fetch the Inkling package into engines-inkling"
 fi
-# The Python sources of the Inkling family are fetched with the others.
+# The Python sources of the Inkling family are fetched with the others, and so is
+# the serve module of NemoChonk: upstream's serve/__init__.py imports it eagerly,
+# so an image without it has a Strata that cannot import anything.
 grep -q 'inkling_tokenizer.py' "$DIR/Makefile" && grep -q 'inkling_dialect.py' "$DIR/Makefile" || fail "make engine-source does not fetch the Inkling Python sources"
+grep -q 'nemochonk_dialect.py' "$DIR/Makefile" || fail "make engine-source does not fetch serve/nemochonk_dialect.py"
+grep -q 'nemochonk_tokenizer.py' "$DIR/Makefile" || fail "make engine-source does not fetch tools/nemochonk_tokenizer.py"
+grep -q 'strata_control/nemochonk_family.py' "$DIR/Makefile" || fail "make engine-source does not fetch strata_control/nemochonk_family.py"
+
+# NemoChonk-Nano-95B-A7B: the same pin set, for fewer targets. Upstream publishes
+# no package for RDNA4 (hip-rx9070), Strix Halo (hip-halo) or Intel SYCL, so those
+# keys must stay unpinned rather than carry an invented digest, and `make engine`
+# has to skip them instead of failing the AMD and SYCL images.
+for pkg in $(packages_for cublas 12 x86_64) $(packages_for cublas 13 x86_64) \
+    $(packages_for cublas 13 aarch64) linux_x86_64_hip_rx7900 linux_x86_64_hip_rx6000 \
+    $(make -C "$DIR" -s print-packages UNAME_S=Darwin UNAME_M=arm64); do
+    for var in TAG VERSION SHA256; do
+        grep -q "^STRATA_NEMOCHONK_${var}_${pkg}?=" "$DIR/Makefile" || fail "no STRATA_NEMOCHONK_${var}_${pkg} pin"
+    done
+done
+for pkg in linux_x86_64_hip_rx9070 linux_x86_64_hip_halo linux_x86_64_sycl; do
+    if grep -q "^STRATA_NEMOCHONK_SHA256_${pkg}?=" "$DIR/Makefile"; then
+        fail "STRATA_NEMOCHONK_SHA256_${pkg} pins a package upstream does not publish"
+    fi
+done
+nemochonk_version=$(pin_version NEMOCHONK linux_x86_64_cuda_cuda12)
+[ -n "$nemochonk_version" ] || fail "no STRATA_NEMOCHONK_VERSION_linux_x86_64_cuda_cuda12 pin"
+want="strata-nemochonk-${nemochonk_version}-linux-x86_64-cuda-cuda12.tar.gz"
+got=$(make -C "$DIR" -s print-asset-nemochonk PKG=linux_x86_64_cuda_cuda12)
+[ "$got" = "$want" ] || fail "NemoChonk asset name: want '$want', got '$got'"
+grep -q '"NEMOCHONK": "strata-nemochonk"' "$REPO_ROOT/.github/bump_strata.sh" || fail "bump_strata.sh does not read the NemoChonk packages"
+plan_nemochonk=$(make -C "$DIR" -n engine BUILD_TYPE=cublas CUDA_MAJOR_VERSION=12 UNAME_S=Linux UNAME_M=x86_64)
+if ! grep -q "strata-nemochonk-${nemochonk_version}-linux-x86_64-cuda-cuda12.tar.gz.*engines-nemochonk strata-nemochonk" <<<"$plan_nemochonk"; then
+    fail "make engine does not fetch the NemoChonk package into engines-nemochonk"
+fi
+plan_hip=$(make -C "$DIR" -n engine BUILD_TYPE=hipblas UNAME_S=Linux UNAME_M=x86_64)
+if ! grep -q 'no strata-nemochonk package for linux_x86_64_hip_rx9070' <<<"$plan_hip"; then
+    fail "make engine does not say it skips a NemoChonk key upstream has none for"
+fi
+if grep -q "fetch-engine.sh 'hip-rx9070'.*strata-nemochonk" <<<"$plan_hip"; then
+    fail "make engine fetches a strata-nemochonk package for hip-rx9070, which does not exist"
+fi
 
 # Every strata matrix entry must resolve to a package.
 entries=$(python3 -I - "$MATRIX" <<'PY'

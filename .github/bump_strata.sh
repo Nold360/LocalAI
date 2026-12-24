@@ -12,6 +12,11 @@
 # release and its commit; the Python modules come from it). bump_deps.sh only
 # handles one commit variable, hence this script.
 #
+# Upstream builds the families for different sets of targets - NemoChonk has no
+# package for RDNA4 (hip-rx9070), Strix Halo (hip-halo) or Intel SYCL - so the
+# Makefile pins that family only for the targets it exists on. The script reads
+# the pinned keys, so an unpinned target is not looked for and raises no warning.
+#
 # For each package the script takes the newest release that contains it. Mixed
 # versions and tags across packages are normal. A package that is in no release
 # keeps its pin and raises a warning.
@@ -57,7 +62,7 @@ if not releases:
     sys.exit("Refusing to bump: no release found")
 
 text = open(makefile).read()
-families = {"ENGINE": "strata-engine", "HY4": "strata-hy4", "INKLING": "strata-inkling"}
+families = {"ENGINE": "strata-engine", "HY4": "strata-hy4", "INKLING": "strata-inkling", "NEMOCHONK": "strata-nemochonk"}
 plan, tags = [], [releases[0]["tag_name"]]
 for fam, prefix in families.items():
     for pkg in re.findall(rf"^STRATA_{fam}_SHA256_([a-z0-9_]+)\?=", text, re.M):
@@ -138,7 +143,7 @@ for row in open(f"{work}/plan.tsv").read().splitlines():
         sys.exit(f"Refusing to bump: SHA256SUMS.txt and the GitHub asset digest disagree for {name} ({sha} vs '{digest}')")
     old = (get(f"STRATA_{fam}_TAG_{pkg}"), get(f"STRATA_{fam}_VERSION_{pkg}"), get(f"STRATA_{fam}_SHA256_{pkg}"))
     if old != (tag, ver, sha):
-        label = {"HY4": "Hy4 engine", "INKLING": "Inkling engine"}.get(fam, "engine")
+        label = {"HY4": "Hy4 engine", "INKLING": "Inkling engine", "NEMOCHONK": "NemoChonk engine"}.get(fam, "engine")
         changes.append(f"- {label} `{pkg}`: {old[0]} / {old[1]} -> {tag} / {ver}")
         put(f"STRATA_{fam}_TAG_{pkg}", tag)
         put(f"STRATA_{fam}_VERSION_{pkg}", ver)

@@ -5,13 +5,23 @@
 # Without it the miss surfaces only at model load, as "cannot import name ... from
 # 'serve'", after the package is built.
 #
-# Two kinds of module are checked:
+# Three kinds of module are checked:
 #   serve  a module named by a shipped serve/*.py file. Upstream writes the import five
 #          ways and all five have to be read: `from serve import x`, `from serve.x import
 #          y`, `import serve.x`, and, inside serve/, `from . import x` and `from .x import
 #          y`.
 #   tools  an imported name that has a file in the tools/ folder of the pinned Strata
 #          tree. Only that tree can tell an upstream module from a standard library one.
+#   strata_control  a module named by a shipped serve/*.py or tools/*.py file
+#          (`from strata_control import x`, `from strata_control.x import y`).
+#          Only __init__.py and nemochonk_family.py ship. Imports in
+#          strata_control/ files are not scanned: its top-level imports are
+#          stdlib-only, and lazy imports in companion/run-config helpers
+#          (gguf_preflight, nemochonk_fit) belong to code the backend never
+#          calls. Scanning them would demand modules the backend does not use.
+#          `discovery` is likewise exempt: tools/_paths.py imports it inside
+#          a try/except that swallows the failure (best-effort install-folder
+#          search), so its absence is pre-existing behaviour, not a load error.
 set -eu
 
 src=${1:?usage: check-modules.sh <strata checkout> [strata-src]}
@@ -58,9 +68,22 @@ if [ -z "$known" ]; then
 	exit 1
 fi
 
+control_imports=$(
+	{
+		sed -n 's/^[[:space:]]*from[[:space:]]\{1,\}strata_control[[:space:]]\{1,\}import[[:space:]]\{1,\}//p' $all_files |
+			import_list
+		grep -hoE '(from|import)[[:space:]]+strata_control\.[A-Za-z0-9_]+' $all_files |
+			sed 's/.*strata_control\.//'
+	} | grep -vx discovery | sort -u
+)
+
 missing=
 for m in $serve_imports; do
 	[ -f "$pkg/serve/$m.py" ] || missing="$missing serve/$m.py"
+done
+# shellcheck disable=SC2086 # ditto
+for m in $control_imports; do
+	[ -f "$pkg/strata_control/$m.py" ] || missing="$missing strata_control/$m.py"
 done
 # shellcheck disable=SC2086 # ditto
 for m in $(sed -n -E 's/^[[:space:]]*(from|import)[[:space:]]+([A-Za-z0-9_]+).*/\2/p' $all_files | sort -u); do

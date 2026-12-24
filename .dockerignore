@@ -15,6 +15,17 @@ backend/go/gemxcpp/gemxcpp
 backend/go/*/.cache
 backend/go/*/sources
 backend/go/*/package
+
+# strata: the state `make engine` fetches (the engine package(s), the portable
+# CPython and the Strata Python modules). Copying strata-src in is not only
+# bloat: engine-source skips its fetch when that directory's stamp file matches,
+# while sources/ is dockerignored, and the module check then cannot list the
+# upstream tool names it compares the shipped set against.
+backend/go/*/strata-src
+backend/go/*/engines
+backend/go/*/engines-*
+backend/go/*/python
+backend/go/*/downloads
 examples/rwkv/models
 examples/**/models
 Dockerfile*
