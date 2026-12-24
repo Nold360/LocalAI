@@ -64,6 +64,10 @@ type Strata struct {
 	// Inkling seams: the tokenizer from the model files, and the engine's --info.
 	prepareInklingTokenizer func(inklingTokenizerJob) error
 	probeInklingInfo        func(enginePath string, args, env []string) (map[string]string, error)
+
+	// Nemochonk seam: the tokenizer directory from the pack's tokenizer.json
+	// and chat_template.jinja.
+	prepareNemochonkTokenizer func(nemochonkTokenizerJob) error
 }
 
 func NewStrata() *Strata {
@@ -76,6 +80,8 @@ func NewStrata() *Strata {
 
 		prepareInklingTokenizer: prepareInklingTokenizer,
 		probeInklingInfo:        probeInklingInfo,
+
+		prepareNemochonkTokenizer: prepareNemochonkTokenizer,
 		newTokenizer: func(python, root, pack, family string, timeout time.Duration) (Tokenizer, error) {
 			return newHelperTokenizer(python, root, pack, family, timeout)
 		},
@@ -122,6 +128,12 @@ func (s *Strata) Load(opts *pb.ModelOptions) error {
 		}
 	}
 
+	if c.nemochonk != nil {
+		if err := s.prepareNemochonk(&c); err != nil {
+			return err
+		}
+	}
+
 	tok, err := s.newTokenizer(c.python, c.strataRoot, c.pack, c.family, c.readyTimeout)
 	if err != nil {
 		return fmt.Errorf("strata: %w", err)
@@ -151,8 +163,8 @@ func (s *Strata) Load(opts *pb.ModelOptions) error {
 		s.eos[id] = true
 	}
 	s.padID, s.startID, s.padLiteral = -1, -1, nil
-	// Hy4 and Inkling: the engine reads pictures itself, so there is no encoder to start.
-	if c.hy4 == nil && c.inkling == nil && c.vision != nil {
+	// Hy4, Inkling and Nemochonk: the engine reads pictures itself, so there is no encoder to start.
+	if c.hy4 == nil && c.inkling == nil && c.nemochonk == nil && c.vision != nil {
 		s.vision = newImageEncoder(*c.vision)
 		if ids, err := tok.Encode(imagePadText, true); err == nil && len(ids) == 1 {
 			s.padID = ids[0]
@@ -162,7 +174,7 @@ func (s *Strata) Load(opts *pb.ModelOptions) error {
 		}
 		s.padLiteral, _ = tok.Encode(imagePadText, false)
 	}
-	xlog.Info("strata: engine ready", "context", eng.ctxLen, "stop_supported", eng.canStop, "vision", c.vision != nil || (c.hy4 != nil && c.hy4.useVision) || (c.inkling != nil && c.inkling.useVision))
+	xlog.Info("strata: engine ready", "context", eng.ctxLen, "stop_supported", eng.canStop, "vision", c.vision != nil || (c.hy4 != nil && c.hy4.useVision) || (c.inkling != nil && c.inkling.useVision) || (c.nemochonk != nil && c.nemochonk.useVision))
 	return nil
 }
 
@@ -241,6 +253,8 @@ func defaultEOS(tok Tokenizer, family string) []int {
 		names, fallback = hy4EOSTexts, defaultHy4EOSIDs
 	case familyInkling:
 		names, fallback = inklingEOSTexts, defaultInklingEOSIDs
+	case familyNemochonk:
+		names, fallback = nemochonkEOSTexts, defaultNemochonkEOSIDs
 	}
 	var out []int
 	for _, t := range names {
@@ -459,6 +473,8 @@ func (s *Strata) preparePrompt(tok Tokenizer, opts *pb.PredictOptions) (prepared
 			text = strings.ReplaceAll(text, marker, hy4ImageStartText+hy4ImagePadText+hy4ImageEndText)
 		case s.cfg.inkling != nil:
 			text = strings.ReplaceAll(text, marker, inklingImageText)
+		case s.cfg.nemochonk != nil:
+			text = strings.ReplaceAll(text, marker, nemochonkImageText)
 		default:
 			text = strings.ReplaceAll(text, marker, visionStartText+imagePadText+visionEndText)
 		}
@@ -626,6 +642,8 @@ func (s *Strata) noBiasEngine() string {
 		return "the Hy4-Flash engine"
 	case s.cfg.inkling != nil:
 		return "the Inkling engine"
+	case s.cfg.nemochonk != nil:
+		return "the NemoChonk engine"
 	case s.cfg.noPackFlag:
 		return "the Qwen engine of a model that runs without a pack"
 	}
@@ -679,6 +697,13 @@ func (s *Strata) run(ctx context.Context, opts *pb.PredictOptions, emit func(raw
 	if s.cfg.noPackFlag && logprobsK(opts) >= 0 {
 		return res, errors.New("strata: logprobs are not supported by the Qwen engine of a model that runs without a pack")
 	}
+	// The NemoChonk engine has no penalty keys (the model card: never use one,
+	// it crushes the structural tokens), so a penalty would be answered without one.
+	if s.cfg.nemochonk != nil {
+		if name := nemochonkPenaltyRefusal(opts); name != "" {
+			return res, fmt.Errorf("strata: %s is not supported by the NemoChonk engine", name)
+		}
+	}
 
 	p, err := s.preparePrompt(tok, opts)
 	if err != nil {
@@ -713,6 +738,18 @@ func (s *Strata) run(ctx context.Context, opts *pb.PredictOptions, emit func(raw
 				return res, errors.New("strata: this model cannot read images: the vision file is missing or the engine does not support it")
 			}
 			if imageKeys, release, err = directImageKeys("strata-inkling-images-", p.Images); err != nil {
+				return res, fmt.Errorf("strata: %w", err)
+			}
+		}
+	} else if s.cfg.nemochonk != nil {
+		if logprobsK(opts) >= 0 {
+			return res, errors.New("strata: logprobs are not supported by the NemoChonk engine")
+		}
+		if len(p.Images) > 0 {
+			if !s.cfg.nemochonk.useVision {
+				return res, errors.New("strata: this model cannot read images: the Vision.strata file is missing or the engine does not support it")
+			}
+			if imageKeys, release, err = directImageKeys("strata-nemochonk-images-", p.Images); err != nil {
 				return res, fmt.Errorf("strata: %w", err)
 			}
 		}

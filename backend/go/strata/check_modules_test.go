@@ -24,6 +24,7 @@ var _ = Describe("check-modules", func() {
 		Expect(os.MkdirAll(filepath.Join(src, "tools"), 0o755)).To(Succeed())
 		Expect(os.MkdirAll(filepath.Join(pkg, "serve"), 0o755)).To(Succeed())
 		Expect(os.MkdirAll(filepath.Join(pkg, "tools"), 0o755)).To(Succeed())
+		Expect(os.MkdirAll(filepath.Join(pkg, "strata_control"), 0o755)).To(Succeed())
 		// Every checkout ships the tokenizer module, and a serve package has a
 		// marker; the specs add what they are about on top.
 		for _, name := range append([]string{"strata_tokenizer"}, upstreamTools...) {
@@ -109,6 +110,54 @@ var _ = Describe("check-modules", func() {
 
 	It("leaves a standard library import alone", func() {
 		t := build([]string{"iq_pack"}, map[string]string{"tools/helper.py": "import json\nimport os\n"})
+		out, err := run(t)
+		Expect(err).NotTo(HaveOccurred(), out)
+	})
+
+	// The NemoChonk family imports strata_control.nemochonk_family from
+	// serve/frontend.py, serve/nemochonk_dialect.py and
+	// tools/nemochonk_tokenizer.py; the shipped package must carry it.
+	It("flags a missing strata_control module imported as `from strata_control import x`", func() {
+		t := build(nil, map[string]string{"serve/__init__.py": "from strata_control import nemochonk_family\n"})
+		out, err := run(t)
+		Expect(err).To(HaveOccurred(), out)
+		Expect(out).To(ContainSubstring("strata_control/nemochonk_family.py"))
+	})
+
+	It("flags a missing strata_control module imported as `from strata_control.x import y`", func() {
+		t := build(nil, map[string]string{"tools/helper.py": "from strata_control.nemochonk_family import REASONING_ALIASES\n"})
+		out, err := run(t)
+		Expect(err).To(HaveOccurred(), out)
+		Expect(out).To(ContainSubstring("strata_control/nemochonk_family.py"))
+	})
+
+	It("passes a shipped strata_control module", func() {
+		t := build(nil, map[string]string{
+			"serve/__init__.py":                  "from strata_control import nemochonk_family\n",
+			"strata_control/nemochonk_family.py": "",
+		})
+		out, err := run(t)
+		Expect(err).NotTo(HaveOccurred(), out)
+		Expect(out).To(ContainSubstring("every Strata module that is imported is shipped"))
+	})
+
+	// The checker scans serve/ and tools/, not strata_control/. The shipped
+	// family module's lazy imports are in companion/run-config helpers the
+	// backend never calls, so they must not make the guard demand the control
+	// package.
+	It("does not scan strata_control files for further imports", func() {
+		t := build(nil, map[string]string{
+			"serve/__init__.py":                  "from strata_control import nemochonk_family\n",
+			"strata_control/nemochonk_family.py": "from strata_control import nemochonk_fit\n",
+		})
+		out, err := run(t)
+		Expect(err).NotTo(HaveOccurred(), out)
+	})
+
+	// tools/_paths.py imports strata_control.discovery inside a try/except
+	// that swallows the failure, so a missing discovery is not a load error.
+	It("leaves the best-effort strata_control.discovery import alone", func() {
+		t := build(nil, map[string]string{"tools/_paths.py": "from strata_control import discovery\n"})
 		out, err := run(t)
 		Expect(err).NotTo(HaveOccurred(), out)
 	})

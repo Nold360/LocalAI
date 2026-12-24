@@ -31,6 +31,10 @@ inkling)
 	ENGINES="${STRATA_ENGINES_DIR:-$HERE/engines-inkling}"
 	BIN="${STRATA_ENGINE_BIN:-strata-inkling}"
 	;;
+nemochonk)
+	ENGINES="${STRATA_ENGINES_DIR:-$HERE/engines-nemochonk}"
+	BIN="${STRATA_ENGINE_BIN:-strata-nemochonk}"
+	;;
 *)
 	ENGINES="${STRATA_ENGINES_DIR:-$HERE/engines}"
 	BIN="${STRATA_ENGINE_BIN:-strata}"
