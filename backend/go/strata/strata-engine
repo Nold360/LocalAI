@@ -14,6 +14,8 @@
 # STRATA_ENGINE_FAMILY=inkling (Thinking Machines Inkling 2 Mini) does the same with engines-inkling/ and strata-inkling.
 # STRATA_ENGINE_FAMILY=glimmer (Meta Muse-Glimmer 1.5 30B) does the same with engines-glimmer/ and strata-glimmer. A build
 # whose engines-glimmer/ is empty (no package pinned for the target) is refused with a message.
+# STRATA_ENGINE_FAMILY=nemochonk (Mistral NemoChonk-Nano-95B-A7B) does the same with engines-nemochonk/ and strata-nemochonk.
+# A build whose engines-nemochonk/ is missing has no package for that target.
 #
 # STRATA_KFD_NODES names another folder of kernel driver nodes (tests use it).
 # STRATA_ENGINES_DIR and STRATA_ENGINE_BIN select another folder and program. Unsupported hardware stops here with
@@ -36,6 +38,10 @@ inkling)
 glimmer)
 	ENGINES="${STRATA_ENGINES_DIR:-$HERE/engines-glimmer}"
 	BIN="${STRATA_ENGINE_BIN:-strata-glimmer}"
+	;;
+nemochonk)
+	ENGINES="${STRATA_ENGINES_DIR:-$HERE/engines-nemochonk}"
+	BIN="${STRATA_ENGINE_BIN:-strata-nemochonk}"
 	;;
 *)
 	ENGINES="${STRATA_ENGINES_DIR:-$HERE/engines}"

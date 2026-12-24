@@ -16,6 +16,10 @@
 #                   the same targets for Meta Muse-Glimmer 1.5 30B, whose
 #                   engine is the separate program strata-glimmer. Empty on
 #                   Linux Intel (SYCL): upstream publishes no package there.
+#   engines-nemochonk/<name>/
+#                   the targets Mistral AI's NemoChonk-Nano-95B-A7B runs on (its
+#                   engine is strata-nemochonk); upstream builds it for fewer
+#                   targets than the four above, so this folder can be missing
 #   python/         portable CPython with regex and jinja2
 #   strata-src/     the Strata Python modules the tokenizer helper imports
 #
@@ -33,6 +37,15 @@ for d in engines engines-hy4 engines-inkling engines-glimmer python strata-src; 
 		exit 1
 	fi
 done
+# A stale strata-src (stamp present, files not re-copied) must fail here, not
+# at first model load: the tokenizer helper imports strata_control and the
+# serve dialects from strata-src.
+for f in strata_control/__init__.py strata_control/nemochonk_family.py tools/nemochonk_tokenizer.py serve/frontend.py tools/strata_tokenizer.py; do
+	if [ ! -f "$CURDIR/strata-src/$f" ]; then
+		echo "ERROR: $CURDIR/strata-src/$f is missing, run 'make engine-source' first" >&2
+		exit 1
+	fi
+done
 if [ ! -x "$CURDIR/strata" ]; then
 	echo "ERROR: $CURDIR/strata is missing, run 'make strata' first" >&2
 	exit 1
@@ -43,6 +56,12 @@ for d in engines engines-hy4 engines-inkling; do
 		exit 1
 	fi
 done
+# strata-nemochonk exists only on the targets upstream builds it for (CUDA, AMD,
+# Apple Silicon), so an empty folder is a mistake while a missing one is not.
+if [ -d "$CURDIR/engines-nemochonk" ] && [ -z "$(ls -A "$CURDIR/engines-nemochonk")" ]; then
+	echo "ERROR: $CURDIR/engines-nemochonk is empty" >&2
+	exit 1
+fi
 
 rm -rf "$CURDIR/package"
 mkdir -p "$CURDIR/package"
@@ -56,6 +75,11 @@ cp -af "$CURDIR/engines" "$CURDIR/package/engines"
 cp -af "$CURDIR/engines-hy4" "$CURDIR/package/engines-hy4"
 cp -af "$CURDIR/engines-inkling" "$CURDIR/package/engines-inkling"
 cp -af "$CURDIR/engines-glimmer" "$CURDIR/package/engines-glimmer"
+# Upstream has no strata-nemochonk package for Intel SYCL, so this folder is not
+# always there.
+if [ -d "$CURDIR/engines-nemochonk" ]; then
+	cp -af "$CURDIR/engines-nemochonk" "$CURDIR/package/engines-nemochonk"
+fi
 cp -af "$CURDIR/python" "$CURDIR/package/python"
 cp -af "$CURDIR/strata-src" "$CURDIR/package/strata-src"
 
@@ -82,6 +106,16 @@ for e in "$CURDIR"/package/engines-inkling/*/; do
 		exit 1
 	fi
 done
+# NemoChonk's engine is optional (no package on Intel SYCL), so this glob only
+# matches when the folder was copied. A matching folder without an executable
+# program is an error.
+for e in "$CURDIR"/package/engines-nemochonk/*/; do
+	[ -d "$e" ] || continue
+	if [ ! -x "${e}strata-nemochonk" ]; then
+		echo "ERROR: ${e}strata-nemochonk is not executable" >&2
+		exit 1
+	fi
+done
 
 for e in "$CURDIR"/package/engines-glimmer/*/; do
 	[ -d "$e" ] || continue # an empty folder: the target has no Glimmer package
@@ -92,4 +126,8 @@ for e in "$CURDIR"/package/engines-glimmer/*/; do
 done
 
 echo "Packaging completed successfully"
-ls -liah "$CURDIR/package/" "$CURDIR/package/engines/" "$CURDIR/package/engines-hy4/" "$CURDIR/package/engines-inkling/" "$CURDIR/package/engines-glimmer/"
+listing=("$CURDIR/package/" "$CURDIR/package/engines/" "$CURDIR/package/engines-hy4/" "$CURDIR/package/engines-inkling/" "$CURDIR/package/engines-glimmer/")
+if [ -d "$CURDIR/package/engines-nemochonk" ]; then
+	listing+=("$CURDIR/package/engines-nemochonk/")
+fi
+ls -liah "${listing[@]}"
