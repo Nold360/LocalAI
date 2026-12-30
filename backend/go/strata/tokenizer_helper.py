@@ -21,6 +21,12 @@ family "glimmer" is Meta Muse-Glimmer 1.5 30B: the tokenizer directory is the on
 has no off switch) and the output parser is Strata's MuseOutputParser, which reads the `to=self` reasoning channel and
 the tool-call spelling (ATEM) of that model. A forced tool call is written in the same spelling.
 
+family "nemochonk" is Mistral NemoChonk-Nano-95B-A7B: the tokenizer directory comes from the pack's
+tokenizer.json + chat_template.jinja (nemochonk_tokenizer.py), the reasoning effort words are NemoChonk's
+(low, high, max, none; the template's default is on), the prompt gets NemoChonk's opener inside
+ChatTemplate.render (nemochonk_dialect.finish_prompt) and the output parser reads the model's channel
+tokens (NemochonkOutputParser).
+
 family "deepseek41" is refused: this backend does not drive Strata's DeepSeek V4.1 engine (strata-dsv41; Strata
 dropped the model in v0.2.15 and brought it back in v0.2.39), so the helper does not render that model's prompts or read
 its tool calls. Any other family
@@ -62,7 +68,7 @@ PARSERS = {}
 FAMILY = ""
 # Texts that stay plain text when they appear inside a message, beyond the tokenizer's control tokens.
 EXTRA_LITERALS = ()
-# The output parser class; the Hy4, Inkling and Glimmer families replace it at load.
+# The output parser class; the Hy4, Inkling, Glimmer and Nemochonk families replace it at load.
 PARSER_CLASS = None
 
 
@@ -90,6 +96,10 @@ def build_prompt(tk, template, req):
     thinking = kwargs.get("enable_thinking", True) is not False
     if FAMILY == "inkling":
         thinking = False  # the model has no thinking mode
+    if FAMILY == "nemochonk":
+        # NemoChonk's thinking comes from reasoning_effort (low / high / max, the template's default is on):
+        # ask the frontend what the rendered prompt opens with, so a forced call (thinking off) matches.
+        thinking = frontend.thinking_enabled(kwargs)
     literals = frontend.literal_tags(list(getattr(tk, "control_tokens", ())) + list(EXTRA_LITERALS))
     marked, marked_tools, changed = frontend.mark_think_literals(messages, tools, literals)
     prompt = template.render(marked, tools=marked_tools, **kwargs)
@@ -108,6 +118,11 @@ def build_prompt(tk, template, req):
 
         # The forced call is opened in Muse's channel/ATEM spelling, not the Qwen XML form.
         force = muse_dialect.force_text(force)
+    if FAMILY == "nemochonk" and force:
+        from serve import nemochonk_dialect  # noqa: E402
+
+        # forced_call writes the Qwen spelling; NemoChonk reads [TOOL_CALLS]NAME[ARGS].
+        force = nemochonk_dialect.force_text(force)
     ids = tk.encode(prompt, parse_special=True, plain=plain) if plain else tk.encode(prompt, parse_special=True)
     if force:
         ids = ids + tk.encode(force, parse_special=True)
@@ -168,6 +183,17 @@ def load(strata_root, pack, family=""):
         frontend.use_family("muse")
         PARSER_CLASS = frontend.MuseOutputParser
         # Control tokens are matched in text; a quoted one in a message must be kept as text, as the Strata server does.
+        types = tk.token_types or []
+        EXTRA_LITERALS = tuple(tk.tokens[i] for i, ty in enumerate(types) if ty == 4 and i < len(tk.tokens))
+    if family == "nemochonk":
+        from serve import frontend  # noqa: E402
+
+        frontend.use_family("nemochonk")
+        PARSER_CLASS = frontend.NemochonkOutputParser
+        if template is not None:
+            PARSER_CLASS = frontend.parser_for_template(template.source)
+        # NemoChonk's structural tags ([THINK], [TOOL_CALLS], ...) are not special tokens (type 4): always
+        # matched in text, so a quoted one in a message must be kept as text, as the Strata server does.
         types = tk.token_types or []
         EXTRA_LITERALS = tuple(tk.tokens[i] for i, ty in enumerate(types) if ty == 4 and i < len(tk.tokens))
     return tk, cfg, template

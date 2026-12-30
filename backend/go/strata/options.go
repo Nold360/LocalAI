@@ -23,7 +23,9 @@ var defaultEOSIDs = []int{248044, 248046}
 // Hy4-Flash, which runs on its own engine program ("strata-hy4"); see hy4.go.
 // Inkling is Thinking Machines Inkling 2 Mini, which runs on a third engine
 // program ("strata-inkling"); see inkling.go. Glimmer is Meta Muse-Glimmer
-// 1.5 30B, on a fourth ("strata-glimmer"); see glimmer.go.
+// 1.5 30B, on a fourth ("strata-glimmer"); see glimmer.go. Nemochonk is
+// Mistral's NemoChonk-Nano-95B-A7B, on a fifth ("strata-nemochonk"); see
+// nemochonk.go.
 // family:deepseek41 is refused at load: Strata ships an engine for it
 // (strata-dsv41) since v0.2.39, but this backend does not drive it.
 const (
@@ -31,6 +33,7 @@ const (
 	familyHy4        = "hy4"
 	familyInkling    = "inkling"
 	familyGlimmer    = "glimmer"
+	familyNemochonk  = "nemochonk"
 	familyDeepSeek41 = "deepseek41"
 )
 
@@ -57,7 +60,8 @@ type loadConfig struct {
 	// build is set when the pack does not exist yet and must be made from the
 	// GGUF files before the engine starts (the pack_gguf option).
 	build *packBuild
-	// family is familyQwen, familyHy4, familyInkling or familyGlimmer.
+	// family is familyQwen, familyHy4, familyInkling, familyGlimmer or
+	// familyNemochonk.
 	family string
 
 	// hy4 is set for the Hy4 family: the files of a .strata model and the
@@ -73,6 +77,11 @@ type loadConfig struct {
 	// model and the options of the strata-glimmer engine. Nil for every other
 	// family.
 	glimmer *glimmerConfig
+
+	// nemochonk is set for the Nemochonk family: the .strata pack file of a
+	// NemoChonk-Nano-95B-A7B model and the options of the strata-nemochonk
+	// engine. Nil for every other family.
+	nemochonk *nemochonkConfig
 
 	// nativePack is set when the pack is a native (IQ) pack, the kind the iq
 	// pack tool makes. The engine refuses it without --native, --spec and
@@ -116,6 +125,9 @@ func (c loadConfig) engineArgs() []string {
 	}
 	if c.glimmer != nil {
 		return c.glimmerEngineArgs()
+	}
+	if c.nemochonk != nil {
+		return c.nemochonkEngineArgs()
 	}
 	var args []string
 	if !c.noPackFlag {
@@ -270,10 +282,12 @@ func parseLoad(opts *pb.ModelOptions) (loadConfig, error) {
 		c.family = familyInkling
 	case familyGlimmer:
 		c.family = familyGlimmer
+	case familyNemochonk:
+		c.family = familyNemochonk
 	case familyDeepSeek41:
 		return c, errors.New("strata: family:deepseek41 is not supported: Strata v0.2.15 removed DeepSeek V4.1, and although it is back since v0.2.39 as the strata-dsv41 engine, this backend does not drive that engine")
 	default:
-		return c, fmt.Errorf("strata: family %q must be %s, %s, %s or %s", f, familyQwen, familyHy4, familyInkling, familyGlimmer)
+		return c, fmt.Errorf("strata: family %q must be %s, %s, %s, %s or %s", f, familyQwen, familyHy4, familyInkling, familyGlimmer, familyNemochonk)
 	}
 	envName := "STRATA_ENGINE_PATH"
 	c.enginePath = kv["engine_path"]
@@ -297,6 +311,9 @@ func parseLoad(opts *pb.ModelOptions) (loadConfig, error) {
 	}
 	if c.family == familyGlimmer {
 		return parseGlimmer(c, kv, opts)
+	}
+	if c.family == familyNemochonk {
+		return parseNemochonk(c, kv, opts)
 	}
 
 	pack, dirs, err := planPack(&c, opts, kv)
